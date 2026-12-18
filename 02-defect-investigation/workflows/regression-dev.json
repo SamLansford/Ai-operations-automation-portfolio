@@ -1,0 +1,154 @@
+{
+  "name": "Portfolio 2 - Regression Triage - DEV",
+  "active": false,
+  "nodes": [
+    {
+      "id": "93c7515d-5307-48a4-91a0-22f618cb37d0",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "51aa14c5-efd0-42d6-a99b-46ef7ec92e4c",
+      "name": "Load Synthetic Case",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const samples = [\n  {\n    \"runId\": \"c0b0afa8-0ff7-40a4-ac88-2e958c513f69\",\n    \"caseId\": \"IMPORT-001\",\n    \"revision\": \"baseline\",\n    \"environment\": \"LOCAL\",\n    \"dependencyMode\": \"ISOLATED\",\n    \"provenance\": \"CAPTURED\",\n    \"name\": \"Duplicate external ID creates one record and one warning\",\n    \"outcome\": \"PASS\",\n    \"errorCode\": null,\n    \"evidence\": {\n      \"expected\": {\n        \"records\": 1,\n        \"warnings\": 1\n      },\n      \"actual\": {\n        \"records\": 1,\n        \"warnings\": 1\n      }\n    }\n  },\n  {\n    \"runId\": \"192b5eba-df94-4f8c-b635-dcf848662265\",\n    \"caseId\": \"IMPORT-001\",\n    \"revision\": \"faulty\",\n    \"environment\": \"LOCAL\",\n    \"dependencyMode\": \"ISOLATED\",\n    \"provenance\": \"CAPTURED\",\n    \"name\": \"Duplicate external ID creates one record and one warning\",\n    \"outcome\": \"FAIL\",\n    \"errorCode\": \"ASSERTION_FAILED\",\n    \"evidence\": {\n      \"expected\": {\n        \"records\": 1,\n        \"warnings\": 1\n      },\n      \"actual\": {\n        \"records\": 2,\n        \"warnings\": 1\n      }\n    }\n  }\n];\nreturn samples.map(json => ({json}));"
+      },
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "id": "640e9a24-2e3a-49a6-9a08-86c77eb8b29e",
+      "name": "Validate Case Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "function classify(result) {\n  const { runId, caseId, revision, environment, dependencyMode, provenance,\n    outcome, errorCode, evidence } = result ?? {};\n  const { expected, actual } = evidence ?? {};\n  const valid = typeof runId === 'string' &&\n    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(runId) &&\n    caseId === 'IMPORT-001' && ['baseline','faulty'].includes(revision) &&\n    environment === 'LOCAL' && dependencyMode === 'ISOLATED' && provenance === 'CAPTURED' &&\n    expected?.records === 1 && expected.warnings === 1 &&\n    [0,1,2].includes(actual?.records) && [0,1].includes(actual.warnings);\n  if (!valid) return { decision: 'IGNORE' };\n  const mismatch = actual.records !== 1 || actual.warnings !== 1;\n  if (outcome === 'PASS' && errorCode === null && !mismatch)\n    return { decision: 'PASS', caseId, revision, records: actual.records, warnings: actual.warnings };\n  if (outcome !== 'FAIL' || errorCode !== 'ASSERTION_FAILED' || !mismatch)\n    return { decision: 'IGNORE' };\n  return {\n    decision: 'DRAFT', caseId, runId, revision, environment,\n    title: 'Duplicate customer import violates the one-record rule',\n    impact: 'Customer counts or duplicate warnings may be incorrect',\n    steps: ['Start with an empty import', 'Submit DEMO-104 twice in one batch', 'Count records and warnings'],\n    expected: { records: 1, warnings: 1 },\n    actual: { records: actual.records, warnings: actual.warnings }\n  };\n}\nreturn $input.all().map(item => ({json:{preview:true,...classify(item.json)}}));"
+      },
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "id": "69673fc4-1ed6-40ed-8f4a-058f69865c12",
+      "name": "Eligible Failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "16624a1c-49d2-46f7-9844-24980d5d99e4",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "DRAFT",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "id": "8c9ae1de-a792-48a9-80c2-97a4ddb4a2e7",
+      "name": "Preview Defect Draft",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        960,
+        -120
+      ]
+    },
+    {
+      "id": "eb7d9422-bc74-4e03-9e77-d039b0a07361",
+      "name": "No Defect",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        960,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load Synthetic Case",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Synthetic Case": {
+      "main": [
+        [
+          {
+            "node": "Validate Case Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Case Result": {
+      "main": [
+        [
+          {
+            "node": "Eligible Failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eligible Failure?": {
+      "main": [
+        [
+          {
+            "node": "Preview Defect Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Defect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
